@@ -1,0 +1,10 @@
+# Сборка
+build/
+cmake-build-debug/
+cmake-build-release/
+
+# Результаты расчётов (VTK-вывод)
+vtk/
+
+# Настройки CLion
+.idea/

@@ -1,0 +1,100 @@
+#include <chrono>
+#include <cstdio>
+#include <iomanip>
+#include <iostream>
+#include <petscksp.h>
+#include <mesh.hpp>
+#include <io.hpp>
+#include <solver.hpp>
+
+int main(int argc, char* argv[]) {
+  PetscInitialize(&argc, &argv, NULL, NULL);
+
+  const char* meshFilename = (argc > 1) ? argv[1] : "mesh-2d.msh";
+
+  std::cout << "Loading mesh..." << std::endl;
+
+  auto itStart = std::chrono::steady_clock::now();
+
+  Mesh mesh(meshFilename);
+
+  auto itFinish = std::chrono::steady_clock::now();
+
+  std::cout << "Loaded mesh with " << mesh.Cells().size() << " cells. ("
+            << std::chrono::duration_cast<std::chrono::milliseconds>(itFinish - itStart).count() / 1000.0
+            << " s)" << std::endl;
+
+  double timeTotal = 1.0;
+  double tau = 1e-3;
+  int outputDataFrequency = 10;
+  int outputStateFrequency = 10;
+
+  Solver solver(mesh);
+
+  solver.ApplyInitialConditions();
+
+  if (argc > 2)
+    tau = std::atof(argv[2]);
+
+  if (argc > 3)
+    timeTotal = std::atof(argv[3]);
+
+  if (argc > 4)
+    solver.advectionEnabled = (std::atoi(argv[4]) != 0);
+
+  if (argc > 5)
+    solver.diffusionCoefficient = std::atof(argv[5]);
+
+  if (argc > 6)
+    solver.penaltyCoefficient = std::atof(argv[6]);
+
+  if (argc > 7)
+    solver.upwindCoefficient = std::atof(argv[7]);
+
+  if (argc > 8)
+    solver.dirichletValue = std::atof(argv[8]);
+
+  itStart = std::chrono::steady_clock::now();
+
+  int iterations = 0;
+  int outputIt = 0;
+
+  for (double t = 0; t < timeTotal; t += tau) {
+    solver.MakeStep(tau, t);
+
+    for (Cell& cell : mesh.Cells()) {
+      for (int k = 0; k < 3; k++)
+        cell.uPrev[k] = cell.u[k];
+    }
+
+    if (iterations % outputDataFrequency == 0) {
+      char buffer[256];
+
+      std::sprintf(buffer, "vtk/it_%05d.vtk", outputIt);
+
+      WriteBinaryCellVtk(mesh, "DG P1 solver", t, buffer);
+
+      outputIt++;
+    }
+
+    if (iterations % outputStateFrequency == 0) {
+      auto finish = std::chrono::steady_clock::now();
+
+      std::cout << "Time " << t << " of " << timeTotal
+                << std::setprecision(2)
+                << " (" << std::chrono::duration_cast<std::chrono::milliseconds>(finish - itStart).count() / 1000.0
+                << "s)" << std::setprecision(6) << std::endl;
+
+      itStart = finish;
+    }
+
+    iterations++;
+  }
+
+  WriteBinaryCellVtk(mesh, "DG P1 final", timeTotal, "vtk/it_final.vtk");
+
+  PetscFinalize();
+
+  return 0;
+}
+

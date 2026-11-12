@@ -14,6 +14,10 @@ if (NOT MSVC)
   set(DG_2D_LIBS pthread petsc gomp MPI::MPI_CXX)
 endif ()
 
+# Отключение gl-плагина hwloc: иначе PetscInitialize виснет на X11 внутри MPI_Init.
+set(DG_2D_HWLOC_COMPONENTS "-gl" CACHE STRING
+    "hwloc components to exclude at startup (empty string disables the fix)")
+
 add_executable(
   dg-2d
   src/io.hpp
@@ -27,3 +31,6 @@ add_executable(
 )
 
 target_link_libraries(dg-2d ${DG_2D_LIBS})
+
+# Отключение gl-плагина hwloc: иначе PetscInitialize виснет на X11 внутри MPI_Init.
+target_compile_definitions(dg-2d PRIVATE DG_2D_HWLOC_COMPONENTS="${DG_2D_HWLOC_COMPONENTS}")

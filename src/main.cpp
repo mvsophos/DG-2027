@@ -32,6 +32,12 @@ static std::string EnsureTrailingSlash(std::string directory) {
 }
 
 int main(int argc, char* argv[]) {
+  // Отключаем gl-плагин hwloc, который виснет на X11 внутри PetscInitialize.
+  // overwrite=0: если пользователь сам задал HWLOC_COMPONENTS — не трогаем.
+#ifdef DG_2D_HWLOC_COMPONENTS
+  setenv("HWLOC_COMPONENTS", DG_2D_HWLOC_COMPONENTS, 0);
+#endif
+
   PetscInitialize(&argc, &argv, nullptr, nullptr);
 
   const char* meshFilename = (argc > 1) ? argv[1] : "mesh-2d.msh";

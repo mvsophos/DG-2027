@@ -5,6 +5,7 @@ cmake-build-release/
 
 # Результаты расчётов (VTK-вывод)
 vtk/
+out/
 
 # Настройки CLion
 .idea/

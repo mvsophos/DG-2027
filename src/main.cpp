@@ -1,11 +1,35 @@
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <petscksp.h>
 #include "mesh.hpp"
 #include "io.hpp"
 #include "solver.hpp"
+
+// Возвращает имя файла без каталога и расширения: "path/mesh-2d-fine.msh" -> "mesh-2d-fine".
+static std::string MeshNameWithoutExtension(const char* meshFilename) {
+  std::string name(meshFilename);
+
+  size_t slash = name.find_last_of('/');
+  if (slash != std::string::npos)
+    name = name.substr(slash + 1);
+
+  size_t dot = name.find_last_of('.');
+  if (dot != std::string::npos)
+    name = name.substr(0, dot);
+
+  return name;
+}
+
+// Гарантирует завершающий слэш: "vtk" -> "vtk/".
+static std::string EnsureTrailingSlash(std::string directory) {
+  if (directory.empty() || directory.back() != '/')
+    directory += '/';
+
+  return directory;
+}
 
 int main(int argc, char* argv[]) {
   PetscInitialize(&argc, &argv, nullptr, nullptr);
@@ -54,6 +78,17 @@ int main(int argc, char* argv[]) {
   if (argc > 8)
     solver.dirichletValue = std::atof(argv[8]);
 
+  // Каталог для записи результатов.
+  // 9-й аргумент задаёт его вручную; иначе — подкаталог по имени файла сетки:
+  // mesh-2d-fine.msh -> vtk/mesh-2d-fine/.
+  std::string outputDirectory = (argc > 9) ? argv[9] : "vtk/" + MeshNameWithoutExtension(meshFilename) + "/";
+
+  outputDirectory = EnsureTrailingSlash(outputDirectory);
+
+  std::filesystem::create_directories(outputDirectory);
+
+  std::cout << "Writing output to '" << outputDirectory << "'" << std::endl;
+
   itStart = std::chrono::steady_clock::now();
 
   int iterations = 0;
@@ -70,7 +105,7 @@ int main(int argc, char* argv[]) {
     if (iterations % outputDataFrequency == 0) {
       char buffer[256];
 
-      std::sprintf(buffer, "vtk/it_%05d.vtk", outputIt);
+      std::snprintf(buffer, sizeof(buffer), "%sit_%05d.vtk", outputDirectory.c_str(), outputIt);
 
       WriteBinaryCellVtk(mesh, "DG P1 solver", t, buffer);
 
@@ -91,7 +126,8 @@ int main(int argc, char* argv[]) {
     iterations++;
   }
 
-  WriteBinaryCellVtk(mesh, "DG P1 final", timeTotal, "vtk/it_final.vtk");
+  WriteBinaryCellVtk(mesh, "DG P1 final", timeTotal,
+      (outputDirectory + "it_final.vtk").c_str());
 
   PetscFinalize();
 

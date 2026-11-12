@@ -140,7 +140,7 @@ void Solver::BuildSystem(Mat& mat, Vec& rhs, double tau, double t) {
 
           if (dirichletFace) {
             double penalty = penaltyCoefficient * diffusionCoefficient *
-                edge->length * edge->length / (2.0 * cell.area);
+                edge->length / (2.0 * cell.area);
 
             double characteristicValue = diffusionCoefficient * (cell.Grad(i) * outwardNormal) * edge->length +
                                          penalty * integralOwn[i];
@@ -192,7 +192,7 @@ void Solver::BuildSystem(Mat& mat, Vec& rhs, double tau, double t) {
               neighborCols[k] = neighbor->id * dofsPerCell + k;
 
             double penalty = penaltyCoefficient * diffusionCoefficient *
-                edge->length * edge->length / 4.0 *
+                edge->length / 4.0 *
                 (1.0 / cell.area + 1.0 / neighbor->area);
 
             double dOwnN[dofsPerCell];
@@ -203,14 +203,12 @@ void Solver::BuildSystem(Mat& mat, Vec& rhs, double tau, double t) {
               dOtherN[k] = neighbor->Grad(k) * outwardNormal;
             }
 
-            double avgOwnN = 0.5 * (dOwnN[i] + dOtherN[i]);
-
             double ownValue = -0.5 * diffusionCoefficient * dOwnN[j] * integralOwn[i] -
-                              0.5 * diffusionCoefficient * avgOwnN * integralOwn[j] +
+                              0.5 * diffusionCoefficient * dOwnN[i] * integralOwn[j] +
                               penalty * ssOwn;
 
-            double otherValue = 0.5 * diffusionCoefficient * dOtherN[j] * integralOwn[i] +
-                                0.5 * diffusionCoefficient * avgOwnN * integralOther[j] -
+            double otherValue = -0.5 * diffusionCoefficient * dOtherN[j] * integralOwn[i] +
+                                0.5 * diffusionCoefficient * dOwnN[i] * integralOther[j] -
                                 penalty * ssOwnOther;
 
             // Поток Лакса-Фридрихса для адвекции.

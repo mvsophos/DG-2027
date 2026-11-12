@@ -4,7 +4,7 @@
 #include <iostream>
 #include <istream>
 #include <string>
-#include <mesh.hpp>
+#include "mesh.hpp"
 
 enum GmshElementType {
   Line = 1,

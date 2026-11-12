@@ -3,8 +3,8 @@
 #include <cstdint>
 #include <cinttypes>
 #include <iostream>
-#include <mesh.hpp>
-#include <io.hpp>
+#include "mesh.hpp"
+#include "io.hpp"
 
 enum vtk_cell_type {
   vertex = 1,

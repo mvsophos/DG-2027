@@ -1,9 +1,9 @@
 #ifndef INCLUDE_SOLVER_HPP_
 #define INCLUDE_SOLVER_HPP_
 
-#include <mesh.hpp>
 #include <petscksp.h>
-#include <vector.hpp>
+#include "mesh.hpp"
+#include "vector.hpp"
 
 class Solver {
  public:

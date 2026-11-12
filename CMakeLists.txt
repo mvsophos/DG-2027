@@ -16,14 +16,14 @@ endif ()
 
 add_executable(
   dg-2d
-  io.hpp
-  mesh.hpp
-  solver.hpp
-  vector.hpp
-  io.cpp
-  main.cpp
-  mesh.cpp
-  solver.cpp
+  src/io.hpp
+  src/mesh.hpp
+  src/solver.hpp
+  src/vector.hpp
+  src/io.cpp
+  src/main.cpp
+  src/mesh.cpp
+  src/solver.cpp
 )
 
 target_link_libraries(dg-2d ${DG_2D_LIBS})

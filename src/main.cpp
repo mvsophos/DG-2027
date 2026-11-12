@@ -3,12 +3,12 @@
 #include <iomanip>
 #include <iostream>
 #include <petscksp.h>
-#include <mesh.hpp>
-#include <io.hpp>
-#include <solver.hpp>
+#include "mesh.hpp"
+#include "io.hpp"
+#include "solver.hpp"
 
 int main(int argc, char* argv[]) {
-  PetscInitialize(&argc, &argv, NULL, NULL);
+  PetscInitialize(&argc, &argv, nullptr, nullptr);
 
   const char* meshFilename = (argc > 1) ? argv[1] : "mesh-2d.msh";
 

@@ -135,6 +135,16 @@ int main(int argc, char* argv[]) {
   WriteBinaryCellVtk(mesh, "DG P1 final", timeTotal,
       (outputDirectory + "it_final.vtk").c_str());
 
+  const JumpStats jumpStats = ComputeJumpStats(mesh, solver.dirichletValue);
+
+  std::cout << "Solution discontinuity: max jump = " << jumpStats.maxJump
+            << ", L2 = " << jumpStats.l2Jump
+            << ", relative = " << jumpStats.relativeJump * 100.0 << "%"
+            << " (max |u| = " << jumpStats.maxAbsU << ")" << std::endl;
+
+  std::cout << "Dirichlet BC residual (max |u - g|): "
+            << jumpStats.dirichletResidual << std::endl;
+
   PetscFinalize();
 
   return 0;

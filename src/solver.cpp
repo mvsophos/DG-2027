@@ -338,3 +338,64 @@ void Solver::MakeStep(double tau, double t) {
   MatDestroy(&mat);
 }
 
+JumpStats ComputeJumpStats(const Mesh& mesh, double dirichletValue) {
+  JumpStats stats;
+
+  double l2JumpSquared = 0;
+
+  // След решения ячейки на грани: u_h(x) = sum_k u_k * Phi_k(x).
+  auto cellValue = [](const Cell& cell, const Vector& pos) {
+    double value = 0;
+
+    for (int k = 0; k < 3; k++)
+      value += cell.u[k] * cell.Phi(k, pos);
+
+    return value;
+  };
+
+  // Масштаб решения: max |u_k| по всем степеням свободы. Для P1-базиса
+  // Phi_k равен 1 в вершине k ячейки и 0 в двух других, так что u_k -
+  // это значение в вершинах ячеек.
+  for (const Cell& cell : mesh.Cells()) {
+    for (int k = 0; k < 3; k++)
+      stats.maxAbsU = std::max(stats.maxAbsU, std::fabs(cell.u[k]));
+  }
+
+  for (const Edge& edge : mesh.Edges()) {
+    const Vector& a = edge.points[0]->pos;
+    const Vector& b = edge.points[1]->pos;
+    Vector mid = 0.5 * (a + b);
+
+    // У граничных кромок ячейка лежит в cells[0], cells[1] == nullptr.
+    const Cell* own = edge.cells[0];
+    const Cell* other = edge.cells[1];
+
+    if (own != nullptr && other != nullptr) {
+      // Внутренняя грань: разность следов двух ячеек.
+      const double jumpA = cellValue(*own, a) - cellValue(*other, a);
+      const double jumpM = cellValue(*own, mid) - cellValue(*other, mid);
+      const double jumpB = cellValue(*own, b) - cellValue(*other, b);
+
+      stats.maxJump = std::max(stats.maxJump, std::fabs(jumpA));
+      stats.maxJump = std::max(stats.maxJump, std::fabs(jumpB));
+
+      // L2-норма скачков: квадратура Симпсона по грани.
+      l2JumpSquared += edge.length / 6.0 *
+          (jumpA * jumpA + 4.0 * jumpM * jumpM + jumpB * jumpB);
+
+    } else if (own != nullptr && edge.HasTag(mesh, "Dirichlet")) {
+      // Невязка слабого ГУ: |u - g| на концах грани.
+      const double gA = cellValue(*own, a) - dirichletValue;
+      const double gB = cellValue(*own, b) - dirichletValue;
+
+      stats.dirichletResidual = std::max(stats.dirichletResidual, std::fabs(gA));
+      stats.dirichletResidual = std::max(stats.dirichletResidual, std::fabs(gB));
+    }
+  }
+
+  stats.l2Jump = std::sqrt(l2JumpSquared);
+  stats.relativeJump = (stats.maxAbsU > 0) ? stats.maxJump / stats.maxAbsU : 0.0;
+
+  return stats;
+}
+

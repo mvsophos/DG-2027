@@ -59,7 +59,14 @@ void Solver::BuildSystem(Mat& mat, Vec& rhs, double tau, double t) {
       VecSetValues(rhs, 1, &rows[i], &massRhs, ADD_VALUES);
     }
 
-    // Объёмная транспортировка: - Integral( Phi_j (V(x, t) * grad(Phi_i)) ).
+    // Объёмный член переноса в консервативной форме u_t + div(V u).
+    // После ячеечного интегрирования по частям:
+    //   Integral_K div(V u_h) Phi_i = -Integral_K u_h (V . grad Phi_i)
+    //                                 + Integral_dK u_h (V . n) Phi_i dS.
+    // Первое слагаемое собирается здесь, второе (граничное) заменяется
+    // численным потоком Лакса-Фридрихса в блоке граней ниже. Поэтому при
+    // div(V) != 0 никакой дополнительной диагональной поправки не нужно:
+    // она появилась бы только при ИПЧ неконсервативной формы u_t + V.grad u.
     if (advectionEnabled) {
       for (int i = 0; i < dofsPerCell; i++) {
         for (int j = 0; j < dofsPerCell; j++) {

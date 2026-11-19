@@ -32,5 +32,20 @@ add_executable(
 
 target_link_libraries(dg-2d ${DG_2D_LIBS})
 
+add_executable(
+  dg-2d-ns
+  src/io.hpp
+  src/mesh.hpp
+  src/ns_solver.hpp
+  src/vector.hpp
+  src/io.cpp
+  src/main_ns.cpp
+  src/mesh.cpp
+  src/ns_solver.cpp
+)
+
+target_link_libraries(dg-2d-ns ${DG_2D_LIBS})
+
 # Отключение gl-плагина hwloc: иначе PetscInitialize виснет на X11 внутри MPI_Init.
 target_compile_definitions(dg-2d PRIVATE DG_2D_HWLOC_COMPONENTS="${DG_2D_HWLOC_COMPONENTS}")
+target_compile_definitions(dg-2d-ns PRIVATE DG_2D_HWLOC_COMPONENTS="${DG_2D_HWLOC_COMPONENTS}")

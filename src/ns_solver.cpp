@@ -26,11 +26,6 @@ const double kGaussWeights[4] = {
   0.6521451548625461, 0.3478548451374538
 };
 
-// Масштаб штрафа SIPG в матрице давления. 1.0 — стандартное значение;
-// вынесен отдельно, чтобы можно было исследовать компромисс
-// «устойчивость/точность несжимаемости».
-constexpr double kPressurePenaltyScale = 1.0;
-
 // Базис P2 на треугольнике: 3 вершины + 3 середины рёбер.
 // lambda_k = cell.Phi(k, pos) — обычные P1-функции, поэтому отдельная
 // геометрия не нужна.
@@ -310,6 +305,13 @@ void NavierStokesSolver::BuildMomentumMatrix(Mat mat) {
         const Vector otherVelocity = PreviousVelocityAt(*neighbor, edge->center);
 
         lambda = 0.5 * (ownVelocity + otherVelocity) * outwardNormal;
+      } else {
+        const BoundaryType boundaryType = boundaryConditions.Classify(mesh, *edge);
+
+        if (boundaryType == BoundaryType::Wall)
+          lambda = 0.0;
+        else if (boundaryType == BoundaryType::Inlet)
+          lambda = boundaryConditions.inletVelocity * outwardNormal;
       }
 
       const double alpha = options.upwind * std::fabs(lambda);
@@ -362,9 +364,8 @@ void NavierStokesSolver::BuildMomentumMatrix(Mat mat) {
           const BoundaryType boundaryType = boundaryConditions.Classify(mesh, *edge);
 
           if (boundaryType == BoundaryType::Outlet) {
-            // Свободное истечение: вязкость не добавляется (нулевые
-            // касательные напряжения), адвекция - по внутреннему следу.
-            MatSetValue(mat, rows[i], ownCols[j], lambda * ssOwn, ADD_VALUES);
+            if (lambda >= 0)
+              MatSetValue(mat, rows[i], ownCols[j], lambda * ssOwn, ADD_VALUES);
 
             continue;
           }
@@ -372,7 +373,7 @@ void NavierStokesSolver::BuildMomentumMatrix(Mat mat) {
           // Стенка или вход: слабое Дирихле u = 0 / u = u_in.
           const double penalty = options.penalty * nu * edge->length / (2.0 * cell.area);
 
-          double value = -nu * (cell.Grad(j) * outwardNormal) * integralOwn[i] +
+          double value = -nu * (cell.Grad(j) * outwardNormal) * integralOwn[i] -
                          nu * (cell.Grad(i) * outwardNormal) * integralOwn[j] +
                          penalty * ssOwn;
 
@@ -462,12 +463,12 @@ void NavierStokesSolver::BuildMomentumRhs(Vec rhs, int component) {
       const double penalty = options.penalty * options.viscosity *
           edge->length / (2.0 * cell.area);
 
-      const double lambda = PreviousVelocityAt(cell, edge->center) * outwardNormal;
+      const double lambda = boundaryConditions.inletVelocity * outwardNormal;
 
       // Вклад слабого Дирихле в правую часть.
       for (int i = 0; i < kDofsPerCell; i++) {
         const double characteristicValue =
-            options.viscosity * (cell.Grad(i) * outwardNormal) * edge->length +
+            -options.viscosity * (cell.Grad(i) * outwardNormal) * edge->length +
             penalty * integralOwn[i];
 
         PetscScalar value = inletValue * characteristicValue;
@@ -596,7 +597,7 @@ void NavierStokesSolver::BuildPressureSystem() {
       for (int i = 0; i < kPressureDofsPerCell; i++) {
         for (int j = 0; j < kPressureDofsPerCell; j++) {
           if (neighbor != nullptr) {
-            const double penalty = kPressurePenaltyScale * options.penalty *
+            const double penalty = options.pressurePenalty *
                 edge->length / 4.0 *
                 (1.0 / cell.area + 1.0 / neighbor->area);
 
@@ -619,10 +620,10 @@ void NavierStokesSolver::BuildPressureSystem() {
             continue;
 
           // Выход: слабое Дирихле p = 0.
-          const double penalty = kPressurePenaltyScale * options.penalty *
+          const double penalty = options.pressurePenalty *
               edge->length / (2.0 * cell.area);
 
-          const double value = -gOwn[i][j] + gOwn[j][i] + penalty * ssOwn[i][j];
+          const double value = -gOwn[i][j] - gOwn[j][i] + penalty * ssOwn[i][j];
 
           MatSetValue(pressureMatrix, rows[i], ownCols[j], value, ADD_VALUES);
         }
@@ -966,4 +967,90 @@ double NavierStokesSolver::MaxPressure() const {
   }
 
   return maxPressure;
+}
+
+double NavierStokesSolver::MaxWallNormalVelocity() const {
+  double maxVelocity = 0;
+
+  for (const Edge& edge : mesh.Edges()) {
+    if (edge.cells[1] != nullptr)
+      continue;
+
+    if (boundaryConditions.Classify(mesh, edge) != BoundaryType::Wall)
+      continue;
+
+    const Cell& cell = *edge.cells[0];
+    const int edgeIndex = cell.EdgeIndex(&edge);
+    const Vector& normal = cell.normals[edgeIndex];
+
+    for (int p = 0; p < 2; p++) {
+      for (int k = 0; k < kDofsPerCell; k++) {
+        if (cell.points[k] != edge.points[p])
+          continue;
+
+        const Vector velocity(ux[cell.id][k], uy[cell.id][k]);
+
+        maxVelocity = std::max(maxVelocity, std::fabs(velocity * normal));
+      }
+    }
+  }
+
+  return maxVelocity;
+}
+
+double NavierStokesSolver::MaxWallTangentialVelocity() const {
+  double maxVelocity = 0;
+
+  for (const Edge& edge : mesh.Edges()) {
+    if (edge.cells[1] != nullptr)
+      continue;
+
+    if (boundaryConditions.Classify(mesh, edge) != BoundaryType::Wall)
+      continue;
+
+    const Cell& cell = *edge.cells[0];
+    const int edgeIndex = cell.EdgeIndex(&edge);
+    const Vector& normal = cell.normals[edgeIndex];
+    const Vector tangent(-normal.Y(), normal.X());
+
+    for (int p = 0; p < 2; p++) {
+      for (int k = 0; k < kDofsPerCell; k++) {
+        if (cell.points[k] != edge.points[p])
+          continue;
+
+        const Vector velocity(ux[cell.id][k], uy[cell.id][k]);
+
+        maxVelocity = std::max(maxVelocity, std::fabs(velocity * tangent));
+      }
+    }
+  }
+
+  return maxVelocity;
+}
+
+double NavierStokesSolver::RelativeDivergenceL2() const {
+  double divergenceSquared = 0;
+  double velocitySquared = 0;
+
+  for (const Cell& cell : mesh.Cells()) {
+    double divergence = 0;
+
+    for (int k = 0; k < kDofsPerCell; k++) {
+      const Vector gradient = cell.Grad(k);
+
+      divergence += ux[cell.id][k] * gradient.X() + uy[cell.id][k] * gradient.Y();
+    }
+
+    divergenceSquared += cell.area * divergence * divergence;
+    velocitySquared += cell.Integrate([&cell, this](const Vector& pos) {
+      const Vector velocity = CurrentVelocityAt(cell, pos);
+
+      return velocity * velocity;
+    });
+  }
+
+  if (velocitySquared == 0)
+    return 0;
+
+  return std::sqrt(divergenceSquared / velocitySquared);
 }

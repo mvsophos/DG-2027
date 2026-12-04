@@ -95,8 +95,10 @@ int main(int argc, char* argv[]) {
   if (argc > 4)
     options.viscosity = std::atof(argv[4]);
 
-  if (argc > 5)
+  if (argc > 5) {
     options.penalty = std::atof(argv[5]);
+    options.pressurePenalty = options.penalty;
+  }
 
   if (argc > 6)
     options.upwind = std::atof(argv[6]);
@@ -117,6 +119,9 @@ int main(int argc, char* argv[]) {
     boundaryConditions.inletVelocity =
         Vector(boundaryConditions.inletVelocity.X(), std::atof(argv[11]));
 
+  if (argc > 12)
+    options.pressurePenalty = std::atof(argv[12]);
+
   PrintBoundarySummary(mesh, boundaryConditions);
 
   std::string outputDirectory = (argc > 9)
@@ -132,7 +137,8 @@ int main(int argc, char* argv[]) {
   std::cout << "Parameters: tau = " << options.tau
             << ", T = " << options.timeTotal
             << ", nu = " << options.viscosity
-            << ", penalty = " << options.penalty
+            << ", momentum_penalty = " << options.penalty
+            << ", pressure_penalty = " << options.pressurePenalty
             << ", upwind = " << options.upwind
             << ", f = (" << options.bodyForce.X() << ", "
             << options.bodyForce.Y() << ")"
@@ -173,6 +179,9 @@ int main(int argc, char* argv[]) {
                 << " div = " << solver.MaxDivergence()
                 << " weak_div* = " << solver.PredictedWeakDivergence()
                 << " weak_div = " << solver.MaxWeakDivergence()
+                << " rel_div = " << solver.RelativeDivergenceL2()
+                << " wall_normal = " << solver.MaxWallNormalVelocity()
+                << " wall_slip = " << solver.MaxWallTangentialVelocity()
                 << " max|p| = " << solver.MaxPressure()
                 << " mom its = " << solver.LastMomentumIterations()
                 << " p its = " << solver.LastPressureIterations()
@@ -229,6 +238,9 @@ int main(int argc, char* argv[]) {
   std::cout << "Final: max|u| = " << solver.MaxVelocityMagnitude()
             << ", max|div u| = " << solver.MaxDivergence()
             << ", max|div_weak u| = " << solver.MaxWeakDivergence()
+            << ", rel_div = " << solver.RelativeDivergenceL2()
+            << ", wall_normal = " << solver.MaxWallNormalVelocity()
+            << ", wall_slip = " << solver.MaxWallTangentialVelocity()
             << ", max|p| = " << solver.MaxPressure() << std::endl;
 
   std::cout << "Velocity range: ux in [" << minUx << ", " << maxUx

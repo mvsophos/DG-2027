@@ -36,6 +36,7 @@ struct NsOptions {
   double timeTotal = 1.0;
   double viscosity = 0.01;
   double penalty = 10.0;
+  double pressurePenalty = 10.0;
   double upwind = 1.0;
 
   // Объёмная сила f в уравнении импульса (постоянная).
@@ -92,6 +93,9 @@ class NavierStokesSolver {
   double MaxDivergence() const;
   double MaxWeakDivergence() const;
   double MaxPressure() const;
+  double MaxWallNormalVelocity() const;
+  double MaxWallTangentialVelocity() const;
+  double RelativeDivergenceL2() const;
 
   int LastMomentumIterations() const { return lastMomentumIterations; }
   int LastPressureIterations() const { return lastPressureIterations; }
